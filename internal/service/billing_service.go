@@ -61,12 +61,19 @@ func (s *billingService) CancelSubscription(ctx context.Context, userID, reason 
 	if err != nil {
 		return err
 	}
-	if user.SubscriptionID == "" {
+	// A cancelled status with an ID means the cancellation is already scheduled.
+	if user.SubscriptionID == "" || user.SubscriptionStatus == "cancelled" {
 		return nil
 	}
 
-	if err := s.dodo.CancelSubscription(ctx, user.SubscriptionID, reason); err != nil {
+	// Without paid time left (on hold, paused or past due) there is nothing to wait for.
+	paid := user.Role == "pro" && user.ExpiredAt.Time.After(time.Now())
+	if err := s.dodo.CancelSubscription(ctx, user.SubscriptionID, reason, paid); err != nil {
 		return err
+	}
+	if paid {
+		// Pro stays until Dodo sends subscription.cancelled at the end of the period.
+		return s.billingRepo.CancelAutoRenewal(ctx, userID)
 	}
 
 	return s.billingRepo.ApplySubscription(ctx, userID, "free", freeCredits, "", "cancelled", nil)
@@ -93,6 +100,7 @@ func (s *billingService) HandleWebhook(ctx context.Context, headers http.Header,
 	var sub struct {
 		ID              string         `json:"subscription_id"`
 		Status          string         `json:"status"`
+		CancelScheduled bool           `json:"cancel_at_next_billing_date"`
 		NextBillingDate time.Time      `json:"next_billing_date"`
 		Metadata        map[string]any `json:"metadata"`
 	}
@@ -107,7 +115,11 @@ func (s *billingService) HandleWebhook(ctx context.Context, headers http.Header,
 			log.Printf("ignoring dodo subscription %s: no user_id in metadata", sub.ID)
 			return nil
 		}
-		return s.billingRepo.ApplySubscription(ctx, userID, "pro", proCredits, sub.ID, "active", &sub.NextBillingDate)
+		status := "active"
+		if sub.CancelScheduled {
+			status = "cancelled"
+		}
+		return s.billingRepo.ApplySubscription(ctx, userID, "pro", proCredits, sub.ID, status, &sub.NextBillingDate)
 
 	case "on_hold", "paused":
 		return s.billingRepo.HoldSubscription(ctx, sub.ID, sub.Status)

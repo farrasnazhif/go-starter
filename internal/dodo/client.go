@@ -23,7 +23,7 @@ type Config struct {
 
 type Client interface {
 	CreateCheckout(ctx context.Context, user *entity.User) (*Checkout, error)
-	CancelSubscription(ctx context.Context, subscriptionID, reason string) error
+	CancelSubscription(ctx context.Context, subscriptionID, reason string, atPeriodEnd bool) error
 	VerifyWebhook(headers http.Header, body []byte) error
 }
 
@@ -71,11 +71,14 @@ func (c *client) CreateCheckout(ctx context.Context, user *entity.User) (*Checko
 	return &Checkout{SessionID: session.SessionID, URL: session.CheckoutURL}, nil
 }
 
-func (c *client) CancelSubscription(ctx context.Context, subscriptionID, reason string) error {
-	_, err := c.api.Subscriptions.Update(ctx, subscriptionID, dodopayments.SubscriptionUpdateParams{
-		Status:              dodopayments.F(dodopayments.SubscriptionStatusCancelled),
-		CancellationComment: dodopayments.F(reason),
-	})
+func (c *client) CancelSubscription(ctx context.Context, subscriptionID, reason string, atPeriodEnd bool) error {
+	params := dodopayments.SubscriptionUpdateParams{CancellationComment: dodopayments.F(reason)}
+	if atPeriodEnd {
+		params.CancelAtNextBillingDate = dodopayments.F(true)
+	} else {
+		params.Status = dodopayments.F(dodopayments.SubscriptionStatusCancelled)
+	}
+	_, err := c.api.Subscriptions.Update(ctx, subscriptionID, params)
 	return err
 }
 

@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	_ "github.com/farrasnazhif/go-starter/docs"
@@ -87,6 +90,7 @@ func main() {
 		RateLimit:       30,
 		RegisterLimit:   5,
 		RateLimitWindow: time.Minute,
+		EnableSwagger:   env != "production",
 	}, authHandler, userHandler, billingHandler, userRepo)
 
 	// Server
@@ -99,7 +103,26 @@ func main() {
 	}
 
 	log.Printf("server starting on %s [env=%s]", addr, env)
-	log.Fatal(srv.ListenAndServe())
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	serverErr := make(chan error, 1)
+	go func() { serverErr <- srv.ListenAndServe() }()
+
+	select {
+	case err := <-serverErr:
+		log.Fatal(err)
+	case <-ctx.Done():
+	}
+	stop() // a second signal exits immediately
+
+	log.Println("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("shutdown: %v", err)
+	}
 }
 
 func getEnv(key, fallback string) string {

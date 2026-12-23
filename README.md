@@ -41,9 +41,9 @@ flowchart LR
 - OTP-based email verification & registration
 - JWT authentication (login, protected routes)
 - User profile & billing info
-- Dodo Payments subscription (checkout, cancel, webhook)
+- Dodo Payments subscription (checkout, cancel at period end, webhook)
 - Rate limiting per route group
-- Swagger/OpenAPI docs at `/api/v1/swagger/`
+- Swagger/OpenAPI docs at `/api/v1/swagger/` (disabled when `ENV=production`)
 - Clean architecture (handler → service → repository → entity)
 
 ## Project Structure

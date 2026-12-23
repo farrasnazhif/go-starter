@@ -10,6 +10,8 @@ import (
 	"github.com/farrasnazhif/go-starter/internal/entity"
 )
 
+const maxOTPAttempts = 5
+
 type OTPRepository interface {
 	Create(ctx context.Context, email string, purpose entity.OTPPurpose, expiry time.Duration) (*entity.OTPCode, error)
 	Verify(ctx context.Context, email, code string, purpose entity.OTPPurpose) (*entity.OTPCode, error)
@@ -54,18 +56,21 @@ func (r *otpRepository) Create(ctx context.Context, email string, purpose entity
 }
 
 func (r *otpRepository) Verify(ctx context.Context, email, code string, purpose entity.OTPPurpose) (*entity.OTPCode, error) {
-	query := `SELECT id, email, code, purpose, expires_at, created_at, verified_at
-		FROM otp_codes WHERE email = $1 AND code = $2 AND purpose = $3 AND verified_at IS NULL
-		ORDER BY created_at DESC LIMIT 1`
+	// Count the attempt before comparing, so parallel guesses cannot get past the limit.
+	query := `UPDATE otp_codes SET attempts = attempts + 1
+		WHERE id = (
+			SELECT id FROM otp_codes WHERE email = $1 AND purpose = $2 AND verified_at IS NULL
+			ORDER BY created_at DESC LIMIT 1
+		) AND attempts < $3
+		RETURNING id, email, code, purpose, expires_at, created_at`
 
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
 	var otp entity.OTPCode
-	var verifiedAt sql.NullTime
-	err := r.db.QueryRowContext(ctx, query, email, code, purpose).Scan(
+	err := r.db.QueryRowContext(ctx, query, email, purpose, maxOTPAttempts).Scan(
 		&otp.ID, &otp.Email, &otp.Code, &otp.Purpose,
-		&otp.ExpiresAt, &otp.CreatedAt, &verifiedAt,
+		&otp.ExpiresAt, &otp.CreatedAt,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -73,8 +78,8 @@ func (r *otpRepository) Verify(ctx context.Context, email, code string, purpose 
 		}
 		return nil, err
 	}
-	if verifiedAt.Valid {
-		otp.VerifiedAt = &verifiedAt.Time
+	if otp.Code != code {
+		return nil, entity.ErrNotFound
 	}
 
 	if !otp.ExpiresAt.After(time.Now()) {

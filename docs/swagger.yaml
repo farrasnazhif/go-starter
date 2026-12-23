@@ -22,7 +22,7 @@ definitions:
         type: string
       password:
         maxLength: 72
-        minLength: 3
+        minLength: 8
         type: string
       username:
         maxLength: 100
@@ -209,7 +209,8 @@ paths:
     delete:
       consumes:
       - application/json
-      description: Cancel the current Pro subscription
+      description: Stop renewal of the Pro subscription; access continues until the
+        end of the paid period
       parameters:
       - description: Cancellation reason
         in: body

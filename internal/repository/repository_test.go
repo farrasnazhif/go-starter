@@ -98,4 +98,20 @@ func TestRepositories(t *testing.T) {
 			t.Errorf("reuse: got %v", err)
 		}
 	})
+
+	t.Run("otp stops working after too many wrong codes", func(t *testing.T) {
+		otp, err := otps.Create(ctx, user.Email, entity.OTPPurposeRegistration, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer otps.Delete(ctx, otp.ID)
+		for range maxOTPAttempts {
+			if _, err := otps.Verify(ctx, user.Email, "wrong", otp.Purpose); !errors.Is(err, entity.ErrNotFound) {
+				t.Fatalf("wrong code: got %v", err)
+			}
+		}
+		if _, err := otps.Verify(ctx, user.Email, otp.Code, otp.Purpose); !errors.Is(err, entity.ErrNotFound) {
+			t.Errorf("right code after %d wrong ones: got %v", maxOTPAttempts, err)
+		}
+	})
 }

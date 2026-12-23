@@ -18,6 +18,7 @@ type Config struct {
 	RateLimit       int
 	RegisterLimit   int
 	RateLimitWindow time.Duration
+	EnableSwagger   bool
 }
 
 func New(cfg Config, authHandler *handler.AuthHandler, userHandler *handler.UserHandler, billingHandler *handler.BillingHandler, userRepo repository.UserRepository) http.Handler {
@@ -37,7 +38,9 @@ func New(cfg Config, authHandler *handler.AuthHandler, userHandler *handler.User
 			w.Write([]byte(`{"status":"ok"}`))
 		})
 
-		r.Get("/swagger/*", httpSwagger.WrapHandler)
+		if cfg.EnableSwagger {
+			r.Get("/swagger/*", httpSwagger.WrapHandler)
+		}
 
 		r.Route("/auth", func(r chi.Router) {
 			r.With(registerLimiter).Post("/register", authHandler.Register)

@@ -196,7 +196,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Cancel the current Pro subscription",
+                "description": "Stop renewal of the Pro subscription; access continues until the end of the paid period",
                 "consumes": [
                     "application/json"
                 ],
@@ -349,7 +349,7 @@ const docTemplate = `{
                 "password": {
                     "type": "string",
                     "maxLength": 72,
-                    "minLength": 3
+                    "minLength": 8
                 },
                 "username": {
                     "type": "string",

@@ -1,0 +1,1 @@
+ALTER TABLE otp_codes ADD COLUMN attempts int NOT NULL DEFAULT 0;

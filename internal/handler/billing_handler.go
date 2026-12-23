@@ -53,7 +53,7 @@ func (h *BillingHandler) CreateSubscription(w http.ResponseWriter, r *http.Reque
 // CancelSubscription godoc
 //
 //	@Summary		Cancel subscription
-//	@Description	Cancel the current Pro subscription
+//	@Description	Stop renewal of the Pro subscription; access continues until the end of the paid period
 //	@Tags			billing
 //	@Accept			json
 //	@Produce		json

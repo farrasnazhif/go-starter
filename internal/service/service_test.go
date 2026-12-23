@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -56,7 +58,20 @@ func (f *fakeBilling) HoldSubscription(_ context.Context, subID, status string) 
 	return nil
 }
 
-type fakeDodo struct{ dodo.Client }
+func (f *fakeBilling) CancelAutoRenewal(_ context.Context, userID string) error {
+	f.calls = append(f.calls, "scheduled|"+userID)
+	return nil
+}
+
+type fakeDodo struct {
+	dodo.Client
+	cancels *[]bool // atPeriodEnd of each cancel call
+}
+
+func (f fakeDodo) CancelSubscription(_ context.Context, _, _ string, atPeriodEnd bool) error {
+	*f.cancels = append(*f.cancels, atPeriodEnd)
+	return nil
+}
 
 func (fakeDodo) VerifyWebhook(http.Header, []byte) error { return nil }
 
@@ -75,6 +90,8 @@ func TestHandleWebhook(t *testing.T) {
 	tests := map[string]struct{ body, want string }{
 		"active grants pro": {
 			`{"type":"subscription.active","data":{"subscription_id":"sub_1","status":"active","next_billing_date":"2027-01-23T00:00:00Z","metadata":{"user_id":"u1"}}}`, "u1|pro|sub_1|active"},
+		"scheduled cancel keeps pro": {
+			`{"type":"subscription.updated","data":{"subscription_id":"sub_1","status":"active","cancel_at_next_billing_date":true,"next_billing_date":"2027-01-23T00:00:00Z","metadata":{"user_id":"u1"}}}`, "u1|pro|sub_1|cancelled"},
 		"late active event for a cancelled subscription does not grant pro": {
 			`{"type":"subscription.active","data":{"subscription_id":"sub_1","status":"cancelled","metadata":{"user_id":"u1"}}}`, "u1|free||cancelled"},
 		"active without our metadata is ignored": {
@@ -93,6 +110,37 @@ func TestHandleWebhook(t *testing.T) {
 			b := &fakeBilling{}
 			if err := NewBillingService(b, nil, fakeDodo{}).HandleWebhook(context.Background(), nil, []byte(tt.body)); err != nil {
 				t.Fatal(err)
+			}
+			if got := strings.Join(b.calls, ","); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCancelSubscription(t *testing.T) {
+	future := sql.NullTime{Time: time.Now().Add(time.Hour), Valid: true}
+	past := sql.NullTime{Time: time.Now().Add(-time.Hour), Valid: true}
+	tests := map[string]struct {
+		user    entity.User
+		cancels []bool
+		want    string
+	}{
+		"paid period left":  {entity.User{SubscriptionID: "sub_1", SubscriptionStatus: "active", Role: "pro", ExpiredAt: future}, []bool{true}, "scheduled|u1"},
+		"renewal failed":    {entity.User{SubscriptionID: "sub_1", SubscriptionStatus: "active", Role: "pro", ExpiredAt: past}, []bool{false}, "u1|free||cancelled"},
+		"on hold":           {entity.User{SubscriptionID: "sub_1", SubscriptionStatus: "on_hold", Role: "free", ExpiredAt: future}, []bool{false}, "u1|free||cancelled"},
+		"already scheduled": {entity.User{SubscriptionID: "sub_1", SubscriptionStatus: "cancelled", Role: "pro", ExpiredAt: future}, nil, ""},
+		"no subscription":   {entity.User{Role: "free"}, nil, ""},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			b, cancels := &fakeBilling{}, []bool(nil)
+			svc := NewBillingService(b, fakeUsers{user: &tt.user}, fakeDodo{cancels: &cancels})
+			if err := svc.CancelSubscription(context.Background(), "u1", "reason"); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(cancels, tt.cancels) {
+				t.Errorf("dodo cancels: got %v, want %v", cancels, tt.cancels)
 			}
 			if got := strings.Join(b.calls, ","); got != tt.want {
 				t.Errorf("got %q, want %q", got, tt.want)

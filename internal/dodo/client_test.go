@@ -39,11 +39,18 @@ func TestRequests(t *testing.T) {
 		t.Errorf("metadata: got %v", body["metadata"])
 	}
 
-	if err := c.CancelSubscription(context.Background(), "sub_1", "too expensive"); err != nil {
+	if err := c.CancelSubscription(context.Background(), "sub_1", "too expensive", false); err != nil {
 		t.Fatal(err)
 	}
 	if method != "PATCH" || path != "/subscriptions/sub_1" || body["status"] != "cancelled" {
 		t.Errorf("cancel request: %s %s %v", method, path, body)
+	}
+
+	if err := c.CancelSubscription(context.Background(), "sub_1", "too expensive", true); err != nil {
+		t.Fatal(err)
+	}
+	if body["cancel_at_next_billing_date"] != true || body["status"] != nil {
+		t.Errorf("scheduled cancel request: %v", body)
 	}
 }
 
