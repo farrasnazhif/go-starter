@@ -7,7 +7,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/resend/resend-go/v2"
+	"github.com/resend/resend-go/v3"
 )
 
 type ResendMailer struct {

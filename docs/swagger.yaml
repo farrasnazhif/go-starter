@@ -51,11 +51,9 @@ definitions:
     type: object
   github_com_farrasnazhif_go-starter_internal_dto_response.Subscription:
     properties:
-      approve_url:
+      checkout_url:
         type: string
-      status:
-        type: string
-      subscription_id:
+      session_id:
         type: string
     type: object
   github_com_farrasnazhif_go-starter_internal_dto_response.User:
@@ -110,7 +108,8 @@ definitions:
 host: localhost:8080
 info:
   contact: {}
-  description: User authentication, profile management, and PayPal billing API
+  description: User authentication, profile management, and Dodo Payments billing
+    API
   title: Go Starter API
   version: "1.0"
 paths:
@@ -206,7 +205,7 @@ paths:
       summary: Register a new user
       tags:
       - auth
-  /billing/paypal/subscriptions:
+  /billing/subscriptions:
     delete:
       consumes:
       - application/json
@@ -228,11 +227,11 @@ paths:
           description: Internal Server Error
       security:
       - BearerAuth: []
-      summary: Cancel PayPal subscription
+      summary: Cancel subscription
       tags:
       - billing
     post:
-      description: Create a new Pro subscription via PayPal
+      description: Create a Dodo Payments checkout session for the Pro plan
       produces:
       - application/json
       responses:
@@ -242,18 +241,20 @@ paths:
             $ref: '#/definitions/github_com_farrasnazhif_go-starter_internal_dto_response.Subscription'
         "401":
           description: Unauthorized
+        "409":
+          description: Conflict
         "500":
           description: Internal Server Error
       security:
       - BearerAuth: []
-      summary: Create PayPal subscription
+      summary: Create subscription
       tags:
       - billing
-  /billing/paypal/webhook:
+  /billing/webhook:
     post:
       consumes:
       - application/json
-      description: Handle PayPal subscription webhook events
+      description: Handle Dodo Payments subscription webhook events
       produces:
       - application/json
       responses:
@@ -261,7 +262,7 @@ paths:
           description: OK
         "400":
           description: Bad Request
-      summary: PayPal webhook
+      summary: Dodo Payments webhook
       tags:
       - billing
   /users/billing:

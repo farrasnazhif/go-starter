@@ -53,14 +53,14 @@ func New(cfg Config, authHandler *handler.AuthHandler, userHandler *handler.User
 		})
 
 		// Webhook - no auth required
-		r.With(apiLimiter).Post("/billing/paypal/webhook", billingHandler.Webhook)
+		r.With(apiLimiter).Post("/billing/webhook", billingHandler.Webhook)
 
 		// Billing - authenticated
 		r.Route("/billing", func(r chi.Router) {
 			r.Use(auth)
 			r.Use(apiLimiter)
-			r.Post("/paypal/subscriptions", billingHandler.CreateSubscription)
-			r.Delete("/paypal/subscriptions", billingHandler.CancelSubscription)
+			r.Post("/subscriptions", billingHandler.CreateSubscription)
+			r.Delete("/subscriptions", billingHandler.CancelSubscription)
 		})
 	})
 

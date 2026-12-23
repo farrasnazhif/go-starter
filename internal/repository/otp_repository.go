@@ -55,7 +55,7 @@ func (r *otpRepository) Create(ctx context.Context, email string, purpose entity
 
 func (r *otpRepository) Verify(ctx context.Context, email, code string, purpose entity.OTPPurpose) (*entity.OTPCode, error) {
 	query := `SELECT id, email, code, purpose, expires_at, created_at, verified_at
-		FROM otp_codes WHERE email = $1 AND code = $2 AND purpose = $3
+		FROM otp_codes WHERE email = $1 AND code = $2 AND purpose = $3 AND verified_at IS NULL
 		ORDER BY created_at DESC LIMIT 1`
 
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
@@ -82,9 +82,13 @@ func (r *otpRepository) Verify(ctx context.Context, email, code string, purpose 
 	}
 
 	now := time.Now()
-	_, err = r.db.ExecContext(ctx, `UPDATE otp_codes SET verified_at = $1 WHERE id = $2`, now, otp.ID)
+	res, err := r.db.ExecContext(ctx, `UPDATE otp_codes SET verified_at = $1 WHERE id = $2 AND verified_at IS NULL`, now, otp.ID)
 	if err != nil {
 		return nil, err
+	}
+	// A concurrent request used the code first.
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, entity.ErrNotFound
 	}
 	otp.VerifiedAt = &now
 	return &otp, nil

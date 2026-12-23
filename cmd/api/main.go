@@ -6,11 +6,11 @@ import (
 	"os"
 	"time"
 
-	"github.com/farrasnazhif/go-starter/internal/database"
 	_ "github.com/farrasnazhif/go-starter/docs"
+	"github.com/farrasnazhif/go-starter/internal/database"
+	"github.com/farrasnazhif/go-starter/internal/dodo"
 	"github.com/farrasnazhif/go-starter/internal/handler"
 	"github.com/farrasnazhif/go-starter/internal/mailer"
-	"github.com/farrasnazhif/go-starter/internal/paypal"
 	"github.com/farrasnazhif/go-starter/internal/repository"
 	"github.com/farrasnazhif/go-starter/internal/router"
 	"github.com/farrasnazhif/go-starter/internal/service"
@@ -18,7 +18,7 @@ import (
 
 //	@title			Go Starter API
 //	@version		1.0
-//	@description	User authentication, profile management, and PayPal billing API
+//	@description	User authentication, profile management, and Dodo Payments billing API
 
 //	@host		localhost:8080
 //	@BasePath	/api/v1
@@ -34,6 +34,10 @@ func main() {
 	jwtSecret := getEnv("JWT_SECRET", "your-secret-key")
 	frontendURL := getEnv("FRONTEND_URL", "http://localhost:3000")
 	env := getEnv("ENV", "development")
+
+	if env == "production" && (jwtSecret == "" || jwtSecret == "your-secret-key") {
+		log.Fatal("JWT_SECRET must be set in production")
+	}
 
 	// Database
 	db, err := database.New(database.Config{
@@ -53,15 +57,14 @@ func main() {
 	otpRepo := repository.NewOTPRepository(db)
 	billingRepo := repository.NewBillingRepository(db)
 
-	// PayPal
-	paypalClient := paypal.NewClient(paypal.Config{
-		ClientID:  getEnv("PAYPAL_CLIENT_ID", ""),
-		Secret:    getEnv("PAYPAL_CLIENT_SECRET", ""),
-		BaseURL:   getEnv("PAYPAL_BASE_URL", "https://api-m.sandbox.paypal.com"),
-		PlanID:    getEnv("PAYPAL_PRO_PLAN_ID", ""),
-		WebhookID: getEnv("PAYPAL_WEBHOOK_ID", ""),
-		ReturnURL: getEnv("PAYPAL_RETURN_URL", frontendURL+"/billing/success"),
-		CancelURL: getEnv("PAYPAL_CANCEL_URL", frontendURL+"/billing/cancel"),
+	// Dodo Payments
+	dodoClient := dodo.NewClient(dodo.Config{
+		APIKey:     getEnv("DODO_PAYMENTS_API_KEY", ""),
+		WebhookKey: getEnv("DODO_PAYMENTS_WEBHOOK_KEY", ""),
+		BaseURL:    getEnv("DODO_PAYMENTS_BASE_URL", "https://test.dodopayments.com"),
+		ProductID:  getEnv("DODO_PAYMENTS_PRO_PRODUCT_ID", ""),
+		ReturnURL:  getEnv("DODO_PAYMENTS_RETURN_URL", frontendURL+"/billing/success"),
+		CancelURL:  getEnv("DODO_PAYMENTS_CANCEL_URL", frontendURL+"/billing/cancel"),
 	})
 
 	// Mailer
@@ -70,7 +73,7 @@ func main() {
 	// Services
 	authSvc := service.NewAuthService(userRepo, otpRepo, m, jwtSecret, env)
 	userSvc := service.NewUserService(userRepo)
-	billingSvc := service.NewBillingService(billingRepo, userRepo, paypalClient)
+	billingSvc := service.NewBillingService(billingRepo, userRepo, dodoClient)
 
 	// Handlers
 	authHandler := handler.NewAuthHandler(authSvc)

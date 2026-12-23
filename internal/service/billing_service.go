@@ -3,10 +3,15 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"log"
 	"net/http"
+	"strings"
+	"time"
 
+	"github.com/farrasnazhif/go-starter/internal/dodo"
 	"github.com/farrasnazhif/go-starter/internal/dto/response"
-	"github.com/farrasnazhif/go-starter/internal/paypal"
+	"github.com/farrasnazhif/go-starter/internal/entity"
 	"github.com/farrasnazhif/go-starter/internal/repository"
 )
 
@@ -24,22 +29,30 @@ type BillingService interface {
 type billingService struct {
 	billingRepo repository.BillingRepository
 	userRepo    repository.UserRepository
-	paypal      paypal.Client
+	dodo        dodo.Client
 }
 
-func NewBillingService(billingRepo repository.BillingRepository, userRepo repository.UserRepository, paypal paypal.Client) BillingService {
-	return &billingService{billingRepo: billingRepo, userRepo: userRepo, paypal: paypal}
+func NewBillingService(billingRepo repository.BillingRepository, userRepo repository.UserRepository, dodo dodo.Client) BillingService {
+	return &billingService{billingRepo: billingRepo, userRepo: userRepo, dodo: dodo}
 }
 
 func (s *billingService) CreateSubscription(ctx context.Context, userID string) (*response.Subscription, error) {
-	sub, err := s.paypal.CreateSubscription(ctx, userID)
+	user, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	// A second subscription would replace the first ID here while both keep charging.
+	if user.SubscriptionID != "" {
+		return nil, entity.ErrAlreadySubscribed
+	}
+
+	checkout, err := s.dodo.CreateCheckout(ctx, user)
 	if err != nil {
 		return nil, err
 	}
 	return &response.Subscription{
-		SubscriptionID: sub.ID,
-		ApproveURL:     sub.ApproveURL,
-		Status:         sub.Status,
+		SessionID:   checkout.SessionID,
+		CheckoutURL: checkout.URL,
 	}, nil
 }
 
@@ -48,50 +61,66 @@ func (s *billingService) CancelSubscription(ctx context.Context, userID, reason 
 	if err != nil {
 		return err
 	}
-	if user.PayPalSubscriptionID == "" {
+	if user.SubscriptionID == "" {
 		return nil
 	}
 
-	if err := s.paypal.CancelSubscription(ctx, user.PayPalSubscriptionID, reason); err != nil {
+	if err := s.dodo.CancelSubscription(ctx, user.SubscriptionID, reason); err != nil {
 		return err
 	}
 
-	return s.billingRepo.ApplySubscription(ctx, userID, "free", freeCredits, "", "cancelled")
+	return s.billingRepo.ApplySubscription(ctx, userID, "free", freeCredits, "", "cancelled", nil)
 }
 
+// HandleWebhook syncs on the subscription status, not the event type: Dodo always
+// sends the latest state, so late, repeated or out-of-order events are harmless.
 func (s *billingService) HandleWebhook(ctx context.Context, headers http.Header, body json.RawMessage) error {
-	if err := s.paypal.VerifyWebhook(ctx, headers, body); err != nil {
+	if err := s.dodo.VerifyWebhook(headers, body); err != nil {
 		return err
 	}
 
 	var event struct {
-		EventType string `json:"event_type"`
-		Resource  struct {
-			ID       string `json:"id"`
-			CustomID string `json:"custom_id"`
-			Status   string `json:"status"`
-		} `json:"resource"`
+		Type string          `json:"type"`
+		Data json.RawMessage `json:"data"`
 	}
 	if err := json.Unmarshal(body, &event); err != nil {
 		return err
 	}
+	if !strings.HasPrefix(event.Type, "subscription.") {
+		return nil
+	}
 
-	switch event.EventType {
-	case "BILLING.SUBSCRIPTION.ACTIVATED":
-		return s.billingRepo.ApplySubscription(ctx, event.Resource.CustomID, "pro", proCredits, event.Resource.ID, "active")
+	var sub struct {
+		ID              string         `json:"subscription_id"`
+		Status          string         `json:"status"`
+		NextBillingDate time.Time      `json:"next_billing_date"`
+		Metadata        map[string]any `json:"metadata"`
+	}
+	if err := json.Unmarshal(event.Data, &sub); err != nil {
+		return err
+	}
 
-	case "BILLING.SUBSCRIPTION.CANCELLED", "BILLING.SUBSCRIPTION.EXPIRED":
-		user, err := s.billingRepo.GetByPayPalSubscriptionID(ctx, event.Resource.ID)
+	switch sub.Status {
+	case "active":
+		userID, _ := sub.Metadata["user_id"].(string)
+		if userID == "" {
+			log.Printf("ignoring dodo subscription %s: no user_id in metadata", sub.ID)
+			return nil
+		}
+		return s.billingRepo.ApplySubscription(ctx, userID, "pro", proCredits, sub.ID, "active", &sub.NextBillingDate)
+
+	case "on_hold", "paused":
+		return s.billingRepo.HoldSubscription(ctx, sub.ID, sub.Status)
+
+	case "cancelled", "expired":
+		user, err := s.billingRepo.GetBySubscriptionID(ctx, sub.ID)
+		if errors.Is(err, entity.ErrNotFound) {
+			return nil // already downgraded by CancelSubscription
+		}
 		if err != nil {
 			return err
 		}
-		return s.billingRepo.ApplySubscription(ctx, user.ID, "free", freeCredits, "", "cancelled")
-
-	case "PAYMENT.SALE.COMPLETED":
-		// Renewal — reset credits
-		if event.Resource.CustomID != "" {
-			return s.billingRepo.ApplySubscription(ctx, event.Resource.CustomID, "pro", proCredits, event.Resource.ID, "active")
-		}
+		return s.billingRepo.ApplySubscription(ctx, user.ID, "free", freeCredits, "", sub.Status, nil)
 	}
 
 	return nil

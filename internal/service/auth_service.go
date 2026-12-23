@@ -10,7 +10,7 @@ import (
 	"github.com/farrasnazhif/go-starter/internal/dto/response"
 	"github.com/farrasnazhif/go-starter/internal/entity"
 	"github.com/farrasnazhif/go-starter/internal/repository"
-	"github.com/golang-jwt/jwt"
+	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -79,12 +79,13 @@ func (s *authService) Register(ctx context.Context, req request.Register) error 
 }
 
 func (s *authService) SendOTP(ctx context.Context, req request.SendOTP) (string, error) {
-	_, err := s.userRepo.GetByEmail(ctx, req.Email)
-	if err == nil {
-		return "", entity.ErrEmailExists
-	}
-	if !errors.Is(err, entity.ErrNotFound) {
+	user, err := s.userRepo.GetByEmail(ctx, req.Email)
+	if err != nil && !errors.Is(err, entity.ErrNotFound) {
 		return "", err
+	}
+	// Registered but inactive users must be able to request a new code.
+	if err == nil && user.IsActive {
+		return "", entity.ErrEmailExists
 	}
 
 	otp, err := s.otpRepo.Create(ctx, req.Email, entity.OTPPurposeRegistration, 10*time.Minute)

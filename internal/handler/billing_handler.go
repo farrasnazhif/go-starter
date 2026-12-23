@@ -1,11 +1,14 @@
 package handler
 
 import (
+	"errors"
 	"io"
+	"log"
 	"net/http"
 
 	"github.com/farrasnazhif/go-starter/internal/dto/request"
 	_ "github.com/farrasnazhif/go-starter/internal/dto/response"
+	"github.com/farrasnazhif/go-starter/internal/entity"
 	"github.com/farrasnazhif/go-starter/internal/helpers"
 	"github.com/farrasnazhif/go-starter/internal/service"
 )
@@ -20,20 +23,26 @@ func NewBillingHandler(billingService service.BillingService) *BillingHandler {
 
 // CreateSubscription godoc
 //
-//	@Summary		Create PayPal subscription
-//	@Description	Create a new Pro subscription via PayPal
+//	@Summary		Create subscription
+//	@Description	Create a Dodo Payments checkout session for the Pro plan
 //	@Tags			billing
 //	@Produce		json
 //	@Security		BearerAuth
 //	@Success		201	{object}	response.Subscription
 //	@Failure		401
+//	@Failure		409
 //	@Failure		500
-//	@Router			/billing/paypal/subscriptions [post]
+//	@Router			/billing/subscriptions [post]
 func (h *BillingHandler) CreateSubscription(w http.ResponseWriter, r *http.Request) {
 	userID := helpers.UserIDFromContext(r)
 
 	result, err := h.billingService.CreateSubscription(r.Context(), userID)
+	if errors.Is(err, entity.ErrAlreadySubscribed) {
+		helpers.ErrorResponse(w, http.StatusConflict, err.Error())
+		return
+	}
 	if err != nil {
+		log.Printf("create subscription: %v", err)
 		helpers.ErrorResponse(w, http.StatusInternalServerError, "failed to create subscription")
 		return
 	}
@@ -43,7 +52,7 @@ func (h *BillingHandler) CreateSubscription(w http.ResponseWriter, r *http.Reque
 
 // CancelSubscription godoc
 //
-//	@Summary		Cancel PayPal subscription
+//	@Summary		Cancel subscription
 //	@Description	Cancel the current Pro subscription
 //	@Tags			billing
 //	@Accept			json
@@ -53,7 +62,7 @@ func (h *BillingHandler) CreateSubscription(w http.ResponseWriter, r *http.Reque
 //	@Success		200
 //	@Failure		401
 //	@Failure		500
-//	@Router			/billing/paypal/subscriptions [delete]
+//	@Router			/billing/subscriptions [delete]
 func (h *BillingHandler) CancelSubscription(w http.ResponseWriter, r *http.Request) {
 	userID := helpers.UserIDFromContext(r)
 
@@ -63,6 +72,7 @@ func (h *BillingHandler) CancelSubscription(w http.ResponseWriter, r *http.Reque
 	}
 
 	if err := h.billingService.CancelSubscription(r.Context(), userID, req.Reason); err != nil {
+		log.Printf("cancel subscription: %v", err)
 		helpers.ErrorResponse(w, http.StatusInternalServerError, "failed to cancel subscription")
 		return
 	}
@@ -72,14 +82,14 @@ func (h *BillingHandler) CancelSubscription(w http.ResponseWriter, r *http.Reque
 
 // Webhook godoc
 //
-//	@Summary		PayPal webhook
-//	@Description	Handle PayPal subscription webhook events
+//	@Summary		Dodo Payments webhook
+//	@Description	Handle Dodo Payments subscription webhook events
 //	@Tags			billing
 //	@Accept			json
 //	@Produce		json
 //	@Success		200
 //	@Failure		400
-//	@Router			/billing/paypal/webhook [post]
+//	@Router			/billing/webhook [post]
 func (h *BillingHandler) Webhook(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
@@ -88,6 +98,7 @@ func (h *BillingHandler) Webhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.billingService.HandleWebhook(r.Context(), r.Header, body); err != nil {
+		log.Printf("dodo webhook: %v", err)
 		helpers.ErrorResponse(w, http.StatusBadRequest, "webhook processing failed")
 		return
 	}

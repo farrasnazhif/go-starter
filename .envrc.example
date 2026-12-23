@@ -14,11 +14,10 @@ export FRONTEND_URL=http://localhost:3000
 export FROM_EMAIL=onboarding@resend.dev
 export RESEND_API_KEY=
 
-# PayPal
-export PAYPAL_CLIENT_ID=
-export PAYPAL_CLIENT_SECRET=
-export PAYPAL_BASE_URL=https://api-m.sandbox.paypal.com
-export PAYPAL_PRO_PLAN_ID=
-export PAYPAL_WEBHOOK_ID=
-export PAYPAL_RETURN_URL=http://localhost:3000/billing/success
-export PAYPAL_CANCEL_URL=http://localhost:3000/billing/cancel
+# Dodo Payments (use https://live.dodopayments.com in production)
+export DODO_PAYMENTS_API_KEY=
+export DODO_PAYMENTS_WEBHOOK_KEY=
+export DODO_PAYMENTS_BASE_URL=https://test.dodopayments.com
+export DODO_PAYMENTS_PRO_PRODUCT_ID=
+export DODO_PAYMENTS_RETURN_URL=http://localhost:3000/billing/success
+export DODO_PAYMENTS_CANCEL_URL=http://localhost:3000/billing/cancel
