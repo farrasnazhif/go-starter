@@ -18,6 +18,7 @@ type Config struct {
 	RateLimit       int
 	RegisterLimit   int
 	RateLimitWindow time.Duration
+	EnableSwagger   bool
 }
 
 func New(cfg Config, authHandler *handler.AuthHandler, userHandler *handler.UserHandler, billingHandler *handler.BillingHandler, userRepo repository.UserRepository) http.Handler {
@@ -37,7 +38,9 @@ func New(cfg Config, authHandler *handler.AuthHandler, userHandler *handler.User
 			w.Write([]byte(`{"status":"ok"}`))
 		})
 
-		r.Get("/swagger/*", httpSwagger.WrapHandler)
+		if cfg.EnableSwagger {
+			r.Get("/swagger/*", httpSwagger.WrapHandler)
+		}
 
 		r.Route("/auth", func(r chi.Router) {
 			r.With(registerLimiter).Post("/register", authHandler.Register)
@@ -53,14 +56,14 @@ func New(cfg Config, authHandler *handler.AuthHandler, userHandler *handler.User
 		})
 
 		// Webhook - no auth required
-		r.With(apiLimiter).Post("/billing/paypal/webhook", billingHandler.Webhook)
+		r.With(apiLimiter).Post("/billing/webhook", billingHandler.Webhook)
 
 		// Billing - authenticated
 		r.Route("/billing", func(r chi.Router) {
 			r.Use(auth)
 			r.Use(apiLimiter)
-			r.Post("/paypal/subscriptions", billingHandler.CreateSubscription)
-			r.Delete("/paypal/subscriptions", billingHandler.CancelSubscription)
+			r.Post("/subscriptions", billingHandler.CreateSubscription)
+			r.Delete("/subscriptions", billingHandler.CancelSubscription)
 		})
 	})
 

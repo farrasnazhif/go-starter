@@ -12,7 +12,7 @@ flowchart LR
     Client -->|HTTP| Handler
     Handler -->|DTO| Service
     Service -->|Entity| Repository
-    Repository -->|SQLC| PostgreSQL
+    Repository -->|SQL| PostgreSQL
 ```
 
 ## Layer Responsibilities
@@ -27,11 +27,11 @@ flowchart LR
 
 ## Stack
 
-- **Go 1.25+** — language
+- **Go 1.27+** — language
 - **Chi** — HTTP router
 - **PostgreSQL** — database
 - **Resend** — transactional email (OTP)
-- **PayPal** — subscription billing
+- **Dodo Payments** — subscription billing
 - **Swagger** — API documentation
 - **golang-jwt** — JWT authentication
 - **validator/v10** — request validation
@@ -41,9 +41,9 @@ flowchart LR
 - OTP-based email verification & registration
 - JWT authentication (login, protected routes)
 - User profile & billing info
-- PayPal subscription (create, cancel, webhook)
+- Dodo Payments subscription (checkout, cancel at period end, webhook)
 - Rate limiting per route group
-- Swagger/OpenAPI docs at `/api/v1/swagger/`
+- Swagger/OpenAPI docs at `/api/v1/swagger/` (disabled when `ENV=production`)
 - Clean architecture (handler → service → repository → entity)
 
 ## Project Structure
@@ -91,7 +91,7 @@ internal/
 │   └── postgres.go
 ├── mailer/                     # Email service
 │   └── resend.go
-└── paypal/                     # PayPal client
+└── dodo/                       # Dodo Payments client
     └── client.go
 ```
 
@@ -99,11 +99,10 @@ internal/
 
 ### Prerequisites
 
-- Go 1.25+
+- Go 1.27+
 - PostgreSQL 16+
 - Docker & Docker Compose
 - [`migrate`](https://github.com/golang-migrate/migrate) CLI
-- [`swag`](https://github.com/swaggo/swag) CLI (for docs generation)
 
 ### Setup
 
@@ -184,15 +183,22 @@ Swagger UI at `http://localhost:8080/api/v1/swagger/`
 | POST   | `/api/v1/auth/login`                   | —    | Login                 |
 | GET    | `/api/v1/users/me`                     | ✓    | Get profile           |
 | GET    | `/api/v1/users/billing`                | ✓    | Get billing info      |
-| POST   | `/api/v1/billing/paypal/subscriptions` | ✓    | Create subscription   |
-| DELETE | `/api/v1/billing/paypal/subscriptions` | ✓    | Cancel subscription   |
-| POST   | `/api/v1/billing/paypal/webhook`       | —    | PayPal webhook        |
+| POST   | `/api/v1/billing/subscriptions`        | ✓    | Create checkout       |
+| DELETE | `/api/v1/billing/subscriptions`        | ✓    | Cancel subscription   |
+| POST   | `/api/v1/billing/webhook`              | —    | Dodo Payments webhook |
 | GET    | `/api/v1/swagger/*`                    | —    | API docs              |
+
+## Dodo Payments Setup
+
+1. In the [dashboard](https://app.dodopayments.com) (test mode), create a subscription product and set `DODO_PAYMENTS_PRO_PRODUCT_ID`. Its subscription period must be longer than its payment frequency, or it expires after one charge.
+2. Create an API key and set `DODO_PAYMENTS_API_KEY`.
+3. Add a webhook for `https://<your-api>/api/v1/billing/webhook`, select only the `subscription.*` events, and set its secret as `DODO_PAYMENTS_WEBHOOK_KEY`.
+4. In production, use live-mode values and `DODO_PAYMENTS_BASE_URL=https://live.dodopayments.com`.
 
 ## Make Commands
 
 ```bash
-make test              # Run tests
+make test              # Run tests (set TEST_DB_ADDR to a migrated, disposable DB to include repository tests)
 make migration NAME    # Create migration
 make migrate-up        # Run migrations
 make migrate-down      # Rollback migrations

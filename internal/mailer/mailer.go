@@ -3,10 +3,8 @@ package mailer
 import "embed"
 
 const (
-	FromName            = "GoSocial"
-	maxRetires          = 3
-	UserWelcomeTemplate = "user_invitation.tmpl"
-	UserOTP             = "user_otp.tmpl"
+	maxRetires = 3
+	UserOTP    = "user_otp.tmpl"
 )
 
 //go:embed templates/*.tmpl

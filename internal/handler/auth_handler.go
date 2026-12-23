@@ -87,7 +87,7 @@ func (h *AuthHandler) SendOTP(w http.ResponseWriter, r *http.Request) {
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
-//	@Param			body	body		request.VerifyOTP				true	"OTP verification payload"
+//	@Param			body	body		request.VerifyOTP	true	"OTP verification payload"
 //	@Success		200		{object}	response.UserWithToken
 //	@Failure		400
 //	@Router			/auth/otp/verify [post]
@@ -118,7 +118,7 @@ func (h *AuthHandler) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
-//	@Param			body	body		request.Login					true	"Login payload"
+//	@Param			body	body		request.Login	true	"Login payload"
 //	@Success		200		{object}	response.UserWithToken
 //	@Failure		400
 //	@Router			/auth/login [post]

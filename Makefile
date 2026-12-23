@@ -1,5 +1,7 @@
 include .envrc
 MIGRATIONS_PATH = ./cmd/migrate/migrations
+# Built with the current Go: a swag binary from an older Go cannot parse newer syntax.
+SWAG = go run github.com/swaggo/swag/cmd/swag@v1.16.6
 
 .PHONY: test
 test:
@@ -19,7 +21,7 @@ migrate-down:
 
 .PHONY: gen-docs
 gen-docs:
-	@swag init -g cmd/api/main.go --parseDependency --parseInternal && swag fmt
+	@$(SWAG) init -g cmd/api/main.go --parseDependency --parseInternal && $(SWAG) fmt
 
 .PHONY: seed
 seed: 

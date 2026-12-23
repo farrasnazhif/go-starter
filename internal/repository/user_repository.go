@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/farrasnazhif/go-starter/internal/entity"
+	"github.com/lib/pq"
 )
 
 var queryTimeout = 5 * time.Second
@@ -37,20 +38,22 @@ func (r *userRepository) Create(ctx context.Context, user *entity.User) error {
 	err := r.db.QueryRowContext(ctx, query, user.Username, user.Email, user.PasswordHash, user.IsActive).
 		Scan(&user.ID, &user.CreatedAt)
 	if err != nil {
-		switch {
-		case err.Error() == `pq: duplicate key value violates unique constraint "users_email_key"`:
-			return entity.ErrDuplicateEmail
-		case err.Error() == `pq: duplicate key value violates unique constraint "users_username_key"`:
-			return entity.ErrDuplicateUsername
-		default:
-			return err
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) {
+			switch pqErr.Constraint {
+			case "users_email_key":
+				return entity.ErrDuplicateEmail
+			case "users_username_key":
+				return entity.ErrDuplicateUsername
+			}
 		}
+		return err
 	}
 	return nil
 }
 
 func (r *userRepository) GetByID(ctx context.Context, id string) (*entity.User, error) {
-	query := `SELECT id, email, username, created_at, subscription_created_at, expired_at, is_active, role, credits, subscription_status
+	query := `SELECT id, email, username, created_at, subscription_created_at, expired_at, is_active, role, credits, subscription_status, COALESCE(subscription_id, '')
 		FROM users WHERE id = $1`
 
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
@@ -60,7 +63,7 @@ func (r *userRepository) GetByID(ctx context.Context, id string) (*entity.User, 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&user.ID, &user.Email, &user.Username, &user.CreatedAt,
 		&user.SubscriptionCreatedAt, &user.ExpiredAt,
-		&user.IsActive, &user.Role, &user.Credits, &user.SubscriptionStatus,
+		&user.IsActive, &user.Role, &user.Credits, &user.SubscriptionStatus, &user.SubscriptionID,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

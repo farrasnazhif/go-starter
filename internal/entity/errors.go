@@ -11,4 +11,5 @@ var (
 	ErrAccountInactive     = errors.New("account not activated")
 	ErrEmailExists         = errors.New("email already registered")
 	ErrInsufficientCredits = errors.New("insufficient credits")
+	ErrAlreadySubscribed   = errors.New("already subscribed")
 )

@@ -157,21 +157,21 @@ const docTemplate = `{
                 }
             }
         },
-        "/billing/paypal/subscriptions": {
+        "/billing/subscriptions": {
             "post": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Create a new Pro subscription via PayPal",
+                "description": "Create a Dodo Payments checkout session for the Pro plan",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "billing"
                 ],
-                "summary": "Create PayPal subscription",
+                "summary": "Create subscription",
                 "responses": {
                     "201": {
                         "description": "Created",
@@ -181,6 +181,9 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized"
+                    },
+                    "409": {
+                        "description": "Conflict"
                     },
                     "500": {
                         "description": "Internal Server Error"
@@ -193,7 +196,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Cancel the current Pro subscription",
+                "description": "Stop renewal of the Pro subscription; access continues until the end of the paid period",
                 "consumes": [
                     "application/json"
                 ],
@@ -203,7 +206,7 @@ const docTemplate = `{
                 "tags": [
                     "billing"
                 ],
-                "summary": "Cancel PayPal subscription",
+                "summary": "Cancel subscription",
                 "parameters": [
                     {
                         "description": "Cancellation reason",
@@ -227,9 +230,9 @@ const docTemplate = `{
                 }
             }
         },
-        "/billing/paypal/webhook": {
+        "/billing/webhook": {
             "post": {
-                "description": "Handle PayPal subscription webhook events",
+                "description": "Handle Dodo Payments subscription webhook events",
                 "consumes": [
                     "application/json"
                 ],
@@ -239,7 +242,7 @@ const docTemplate = `{
                 "tags": [
                     "billing"
                 ],
-                "summary": "PayPal webhook",
+                "summary": "Dodo Payments webhook",
                 "responses": {
                     "200": {
                         "description": "OK"
@@ -346,7 +349,7 @@ const docTemplate = `{
                 "password": {
                     "type": "string",
                     "maxLength": 72,
-                    "minLength": 3
+                    "minLength": 8
                 },
                 "username": {
                     "type": "string",
@@ -383,13 +386,10 @@ const docTemplate = `{
         "github_com_farrasnazhif_go-starter_internal_dto_response.Subscription": {
             "type": "object",
             "properties": {
-                "approve_url": {
+                "checkout_url": {
                     "type": "string"
                 },
-                "status": {
-                    "type": "string"
-                },
-                "subscription_id": {
+                "session_id": {
                     "type": "string"
                 }
             }
@@ -487,7 +487,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/api/v1",
 	Schemes:          []string{"http", "https"},
 	Title:            "Go Starter API",
-	Description:      "User authentication, profile management, and PayPal billing API",
+	Description:      "User authentication, profile management, and Dodo Payments billing API",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

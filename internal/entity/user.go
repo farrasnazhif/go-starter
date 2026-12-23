@@ -17,7 +17,7 @@ type User struct {
 	Role                  string
 	Credits               int
 	SubscriptionStatus    string
-	PayPalSubscriptionID  string
+	SubscriptionID        string
 }
 
 func (u *User) SubscriptionCreatedAtPtr() *time.Time {
